@@ -6,7 +6,7 @@ prismarine-physics executes movement and collision calculations over caller-prov
 
 ## Supported versions
 
-There is no formal long-term security-support matrix for this fork. Security triage starts with current master and the latest published package. Version behavior follows the feature map and registry capabilities in the current tree, including the Java 26.2 and 26.3 paths. Historical behavior is a compatibility target, not a separate security-support promise.
+There is no formal long-term security-support matrix for this fork. Security triage starts with current master and the latest published package. Version behavior follows the feature map and registry capabilities in the current tree, including the Java 26.2, 26.3, and 26.4.1 paths. Historical behavior is a compatibility target, not a separate security-support promise.
 
 ## Reporting a vulnerability
 

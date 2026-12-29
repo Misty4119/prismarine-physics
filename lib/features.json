@@ -7,7 +7,7 @@
   {
     "name": "proportionalLiquidGravity",
     "description": "Liquid gravity is a proportion of normal gravity",
-    "versions": ["1.13", "1.14", "1.15", "1.16", "1.17", "1.18", "1.19", "1.20", "1.21", "26.1", "26.2", "26.3"]
+    "versions": ["1.13", "1.14", "1.15", "1.16", "1.17", "1.18", "1.19", "1.20", "1.21", "26.1", "26.2", "26.3", "26.4"]
   },
   {
     "name": "velocityBlocksOnCollision",
@@ -20,23 +20,38 @@
     "versions": ["1.15", "1.16", "1.17", "1.18", "1.19", "1.20", "26.3"]
   },
   {
+    "name": "fluidHeightFromFeet",
+    "description": "A fluid counts as soon as its surface is above the bottom of the entity box",
+    "versions": ["26.4"]
+  },
+  {
+    "name": "shallowLavaMovement",
+    "description": "Shallow lava uses the distinct vertical movement rule from LivingEntity.travel",
+    "versions": ["26.4"]
+  },
+  {
     "name": "climbUsingJump",
     "description": "Entity can climb ladders and vines by pressing jump",
-    "versions": ["1.14", "1.15", "1.16", "1.17", "1.18", "1.19", "1.20", "1.21", "26.1", "26.2", "26.3"]
+    "versions": ["1.14", "1.15", "1.16", "1.17", "1.18", "1.19", "1.20", "1.21", "26.1", "26.2", "26.3", "26.4"]
   },
   {
     "name": "honeyblockJumpFactor",
     "description": "Honey block jumps use the vanilla block jump factor",
-    "versions": ["26.3"]
+    "versions": ["26.3", "26.4"]
   },
   {
     "name": "partialHeightSupportSample",
     "description": "Sample just below the feet for partial-height support blocks",
-    "versions": ["26.3"]
+    "versions": ["26.3", "26.4"]
   },
   {
     "name": "climbableTrapdoor",
     "description": "Trapdoors placed directly above ladders become climbable",
-    "versions": ["1.9", "1.10", "1.11", "1.12", "1.13", "1.14", "1.15", "1.16", "1.17", "1.18", "1.19", "1.20", "26.3"]
+    "versions": ["1.9", "1.10", "1.11", "1.12", "1.13", "1.14", "1.15", "1.16", "1.17", "1.18", "1.19", "1.20", "26.3", "26.4"]
+  },
+  {
+    "name": "sprintSurvivesMinorCollision",
+    "description": "A horizontal collision within 8 degrees of the wanted direction does not stop sprinting",
+    "versions": ["26.4"]
   }
 ]

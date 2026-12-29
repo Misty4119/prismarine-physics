@@ -23,7 +23,7 @@ minecraft-data supplies version registries and block/entity properties. prismari
 
 ## Version behavior
 
-Use registry feature support and lib/features.json for differences across Minecraft releases. The current feature map includes the 26.2 and 26.3 paths used by the sibling project updates. A new release should add or adjust a feature only when the vanilla behavior is understood and a regression test documents it.
+Use registry feature support and lib/features.json for differences across Minecraft releases. The current feature map includes the 26.2, 26.3, and 26.4.1 paths used by the sibling project updates. Minecraft 26.4.1 adds Brittle Ice ground friction and has feature-gated fluid-height, shallow-lava, and minor-sprint-collision behavior. A new release should add or adjust a feature only when the vanilla behavior is understood and a regression test documents it.
 
 ## Numerical and lifecycle pitfalls
 
@@ -37,4 +37,4 @@ Use registry feature support and lib/features.json for differences across Minecr
 
 ## Published versus local source
 
-The current 26.2/26.3 feature paths are after the published 1.11.1 release. A standalone install is not evidence for this fork's complete compatibility path; the validated setup uses sibling checkouts and local dependency state. Record the registry and sibling commits used in any result.
+The current 26.2/26.3/26.4.1 feature paths are after the published 1.11.1 release. A standalone install is not evidence for this fork's complete compatibility path; the validated setup uses sibling checkouts and local dependency state. Record the registry and sibling commits used in any result.

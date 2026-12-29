@@ -11,7 +11,7 @@ Provide the physics engine for minecraft entities
 
 ## Installation and repository guides
 
-Install the published package with npm install prismarine-physics. The 26.2 and 26.3 feature data in this source tree is newer than the current published package; use the sibling checkout described in CONTEXT.md when reproducing the fork's compatibility work.
+Install the published package with npm install prismarine-physics. The 26.2, 26.3, and 26.4.1 feature data in this source tree is newer than the current published package; use the sibling checkout described in CONTEXT.md when reproducing the fork's compatibility work.
 
 - [Agent instructions](AGENTS.md)
 - [Repository context](CONTEXT.md)
@@ -19,7 +19,7 @@ Install the published package with npm install prismarine-physics. The 26.2 and 
 - [Code of Conduct](CODE_OF_CONDUCT.md)
 - [Contributing guide](CONTRIBUTING.md)
 
-For development, run npm install, npm run lint, and npm test from the repository root. This package does not declare a Node.js engine requirement. Version differences are data-driven through lib/features.json. The [contributing guide](CONTRIBUTING.md) records the exact 26.3 data source and focused checks.
+For development, run npm install, npm run lint, and npm test from the repository root. This package does not declare a Node.js engine requirement. Version differences are data-driven through lib/features.json. The [contributing guide](CONTRIBUTING.md) records the exact 26.3 and 26.4.1 data sources and focused checks.
 
 ## Usage
 
@@ -77,7 +77,7 @@ See `examples/` for more.
 - playerState : instance of the PlayerState class
 - world : interface with a function `getBlock(position)` returning the prismarine-block at the given position
 
-Simulates one tick and mutates the supplied PlayerState. Position and velocity use blocks per tick; yaw and pitch use radians. Minecraft 26.3 uses its versioned feature gates for Poplar trapdoors and support-block speed and jump factors. The world must return blocks with the collision shapes, properties, and positions consumed by the simulator.
+Simulates one tick and mutates the supplied PlayerState. Position and velocity use blocks per tick; yaw and pitch use radians. Minecraft 26.3 and 26.4.1 use versioned feature gates for Poplar trapdoors, support-block movement, fluids, sprint collisions, and Brittle Ice friction. The world must return blocks with the collision shapes, properties, and positions consumed by the simulator.
 
 ### PlayerState
 
@@ -89,8 +89,11 @@ Read / Write properties:
 - onGround : (boolean) is the player touching ground ?
 - isInWater : (boolean) is the player in water ?
 - isInLava : (boolean) is the player in lava ?
+- lavaHeight : (number, 26.4.1) fluid height above the bottom of the player's box
 - isInWeb : (boolean) is the player in a web ?
 - isCollidedHorizontally : (boolean) is the player collided horizontally with a solid block ?
+- minorHorizontalCollision : (boolean, 26.4.1) whether the latest horizontal collision stayed within the sprint-preserving angle
+- isSprinting : (boolean, 26.4.1) simulated sprint state after forward-input and collision rules
 - isCollidedVertically : (boolean) is the player collided vertically with a solid block ?
 - elytraFlying : (boolean) is the player elytra flying ?
 - jumpTicks : (integer) number of ticks before the player can auto-jump again

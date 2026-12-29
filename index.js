@@ -4,8 +4,12 @@ const math = require('./lib/math')
 const features = require('./lib/features')
 const attribute = require('./lib/attribute')
 
+function supportsFeature (mcData, feature) {
+  return features.some(({ name, versions }) => name === feature && versions.includes(mcData.version.majorVersion))
+}
+
 function makeSupportFeature (mcData) {
-  return feature => features.some(({ name, versions }) => name === feature && versions.includes(mcData.version.majorVersion))
+  return feature => supportsFeature(mcData, feature)
 }
 
 function Physics (mcData, world) {
@@ -19,6 +23,7 @@ function Physics (mcData, world) {
   blockSlipperiness[slimeBlockId] = 0.8
   blockSlipperiness[blocksByName.ice.id] = 0.98
   blockSlipperiness[blocksByName.packed_ice.id] = 0.98
+  if (blocksByName.brittle_ice) blockSlipperiness[blocksByName.brittle_ice.id] = 0.98
   if (blocksByName.frosted_ice) { // 1.9+
     blockSlipperiness[blocksByName.frosted_ice.id] = 0.98
   }
@@ -83,6 +88,7 @@ function Physics (mcData, world) {
     airborneAcceleration: 0.02,
     defaultSlipperiness: 0.6,
     outOfLiquidImpulse: 0.3,
+    fluidJumpThreshold: 0.4,
     autojumpCooldown: 10, // ticks (0.5s)
     bubbleColumnSurfaceDrag: {
       down: 0.03,
@@ -313,6 +319,10 @@ function Physics (mcData, world) {
       }
     }
 
+    if (sprintSurvivesMinorCollision) {
+      entity.minorHorizontalCollision = entity.isCollidedHorizontally && isHorizontalCollisionMinor(entity, dx, dz)
+    }
+
     // Finally, apply block collisions (web, soulsand...)
     playerBB.contract(0.001, 0.001, 0.001)
     const cursor = new Vec3(0, 0, 0)
@@ -429,17 +439,51 @@ function Physics (mcData, world) {
     strafe *= speed
     forward *= speed
 
-    const yaw = Math.PI - entity.yaw
-    const sin = Math.sin(yaw)
-    const cos = Math.cos(yaw)
-
     const vel = entity.vel
-    vel.x -= strafe * cos + forward * sin
-    vel.z += forward * cos - strafe * sin
+    const direction = inputToWorld(strafe, forward, entity.yaw)
+    vel.x += direction.x
+    vel.z += direction.z
+  }
+
+  function inputToWorld (strafe, forward, yaw) {
+    const angle = Math.PI - yaw
+    const sin = Math.sin(angle)
+    const cos = Math.cos(angle)
+    return { x: -(strafe * cos + forward * sin), z: forward * cos - strafe * sin }
   }
 
   const climbableTrapdoorFeature = supportFeature('climbableTrapdoor')
   const partialHeightSupportSample = supportFeature('partialHeightSupportSample')
+  const fluidHeightFromFeet = supportFeature('fluidHeightFromFeet')
+  const shallowLavaMovement = supportFeature('shallowLavaMovement')
+  const sprintSurvivesMinorCollision = supportFeature('sprintSurvivesMinorCollision')
+
+  function isHorizontalCollisionMinor (entity, dx, dz) {
+    const wanted = inputToWorld(entity.inputStrafe, entity.inputForward, entity.yaw)
+    const wantedSq = wanted.x * wanted.x + wanted.z * wanted.z
+    const movedSq = dx * dx + dz * dz
+    if (wantedSq < 1e-5 || movedSq < 1e-5) return false
+    const cosine = (wanted.x * dx + wanted.z * dz) / Math.sqrt(wantedSq * movedSq)
+    return Math.acos(Math.max(-1, Math.min(1, cosine))) < Math.fround(0.13962634)
+  }
+
+  function updateSprinting (entity) {
+    const hasForwardImpulse = entity.control.forward && !entity.control.back
+    if (!entity.control.sprint) {
+      entity.isSprinting = false
+      return
+    }
+    if (!entity.isSprinting && hasForwardImpulse && !entity.control.sneak) {
+      entity.isSprinting = true
+    }
+    if (entity.isSprinting && (!hasForwardImpulse || (entity.isCollidedHorizontally && !entity.minorHorizontalCollision))) {
+      entity.isSprinting = false
+    }
+  }
+
+  function isSprinting (entity) {
+    return sprintSurvivesMinorCollision ? entity.isSprinting : entity.control.sprint
+  }
   function getSupportBlock (world, pos) {
     return world.getBlock(partialHeightSupportSample ? pos.offset(0, -0.2, 0) : pos.floored().offset(0, -0.5, 0))
   }
@@ -483,6 +527,7 @@ function Physics (mcData, world) {
       let acceleration = physics.liquidAcceleration
       const inertia = entity.isInWater ? physics.waterInertia : physics.lavaInertia
       let horizontalInertia = inertia
+      const isFalling = vel.y <= 0
 
       if (entity.isInWater) {
         let strider = Math.min(entity.depthStrider, 3)
@@ -499,10 +544,35 @@ function Physics (mcData, world) {
 
       applyHeading(entity, strafe, forward, acceleration)
       moveEntity(entity, world, vel.x, vel.y, vel.z)
-      vel.y *= inertia
-      vel.y -= (entity.isInWater ? physics.waterGravity : physics.lavaGravity) * gravityMultiplier
-      vel.x *= horizontalInertia
-      vel.z *= horizontalInertia
+      if (fluidHeightFromFeet) {
+        const gravity = physics.gravity * gravityMultiplier
+        if (!entity.isInWater) {
+          // Entity.move refreshes lava height after moving when the player is not in water.
+          entity.lavaHeight = scanFluid(world, getPlayerBB(pos).contract(0.001, 0.001, 0.001), isLavaBlock).height
+        }
+        const fallingAdjusted = (y) => (isFalling && Math.abs(y - 0.005) >= 0.003 && Math.abs(y - gravity / 16) < 0.003) ? -0.003 : y - gravity / 16
+        if (entity.isInWater) {
+          vel.x *= horizontalInertia
+          vel.y *= physics.waterInertia
+          vel.z *= horizontalInertia
+          vel.y = fallingAdjusted(vel.y)
+        } else if (shallowLavaMovement && entity.lavaHeight <= physics.fluidJumpThreshold) {
+          vel.x *= physics.lavaInertia
+          vel.y *= 0.8
+          vel.z *= physics.lavaInertia
+          vel.y = fallingAdjusted(vel.y) - gravity / 4
+        } else {
+          vel.x *= physics.lavaInertia
+          vel.y *= physics.lavaInertia
+          vel.z *= physics.lavaInertia
+          vel.y -= gravity / 4
+        }
+      } else {
+        vel.y *= inertia
+        vel.y -= (entity.isInWater ? physics.waterGravity : physics.lavaGravity) * gravityMultiplier
+        vel.x *= horizontalInertia
+        vel.z *= horizontalInertia
+      }
 
       if (entity.isCollidedHorizontally && doesNotCollide(world, pos.offset(vel.x, vel.y + 0.6 - pos.y + lastY, vel.z))) {
         vel.y = physics.outOfLiquidImpulse // jump out of liquid
@@ -563,7 +633,7 @@ function Physics (mcData, world) {
         // Client-side sprinting (don't rely on server-side sprinting)
         // setSprinting in LivingEntity.java
         playerSpeedAttribute = attribute.deleteAttributeModifier(playerSpeedAttribute, physics.sprintingUUID) // always delete sprinting (if it exists)
-        if (entity.control.sprint) {
+        if (isSprinting(entity)) {
           if (!attribute.checkAttributeModifier(playerSpeedAttribute, physics.sprintingUUID)) {
             playerSpeedAttribute = attribute.addAttributeModifier(playerSpeedAttribute, {
               uuid: physics.sprintingUUID,
@@ -581,7 +651,7 @@ function Physics (mcData, world) {
         acceleration = physics.airborneAcceleration
         inertia = physics.airborneInertia
 
-        if (entity.control.sprint) {
+        if (isSprinting(entity)) {
           const airSprintFactor = physics.airborneAcceleration * 0.3
           acceleration += airSprintFactor
         }
@@ -628,7 +698,7 @@ function Physics (mcData, world) {
   }
 
   function getLiquidHeightPcent (block) {
-    return (getRenderedDepth(block) + 1) / 9
+    return (getFluidDepth(block) + 1) / 9
   }
 
   function getRenderedDepth (block) {
@@ -636,6 +706,14 @@ function Physics (mcData, world) {
     if (waterLike.has(block.type)) return 0
     if (block.isWaterlogged) return 0
     if (!waterIds.includes(block.type)) return -1
+    const meta = block.metadata
+    return meta >= 8 ? 0 : meta
+  }
+
+  function getFluidDepth (block) {
+    if (!block) return -1
+    if (waterLike.has(block.type) || block.isWaterlogged) return 0
+    if (!waterIds.includes(block.type) && !lavaIds.includes(block.type)) return -1
     const meta = block.metadata
     return meta >= 8 ? 0 : meta
   }
@@ -675,24 +753,40 @@ function Physics (mcData, world) {
     return flow.normalize()
   }
 
+  function isWaterBlock (block) {
+    return block && (waterIds.includes(block.type) || waterLike.has(block.type) || block.isWaterlogged)
+  }
+
+  function isLavaBlock (block) {
+    return block && lavaIds.includes(block.type)
+  }
+
   function getWaterInBB (world, bb) {
-    const waterBlocks = []
+    return scanFluid(world, bb, isWaterBlock).blocks
+  }
+
+  function scanFluid (world, bb, isFluid) {
+    const blocks = []
+    let height = 0
     const cursor = new Vec3(0, 0, 0)
     for (cursor.y = Math.floor(bb.minY); cursor.y <= Math.floor(bb.maxY); cursor.y++) {
       for (cursor.z = Math.floor(bb.minZ); cursor.z <= Math.floor(bb.maxZ); cursor.z++) {
         for (cursor.x = Math.floor(bb.minX); cursor.x <= Math.floor(bb.maxX); cursor.x++) {
           const block = world.getBlock(cursor)
-          if (block && (waterIds.includes(block.type) || waterLike.has(block.type) || block.isWaterlogged)) {
-            const waterLevel = cursor.y + 1 - getLiquidHeightPcent(block)
-            if (Math.ceil(bb.maxY) >= waterLevel) waterBlocks.push(block)
+          if (isFluid(block)) {
+            const fluidLevel = cursor.y + 1 - getLiquidHeightPcent(block)
+            if (fluidHeightFromFeet ? fluidLevel >= bb.minY : Math.ceil(bb.maxY) >= fluidLevel) {
+              blocks.push(block)
+              height = Math.max(height, fluidLevel - bb.minY)
+            }
           }
         }
       }
     }
-    return waterBlocks
+    return { blocks, height }
   }
 
-  function isInWaterApplyCurrent (world, bb, vel) {
+  function isInWaterApplyCurrent (world, bb, vel, pushed = true) {
     const acceleration = new Vec3(0, 0, 0)
     const waterBlocks = getWaterInBB(world, bb)
     const isInWater = waterBlocks.length > 0
@@ -702,7 +796,7 @@ function Physics (mcData, world) {
     }
 
     const len = acceleration.norm()
-    if (len > 0) {
+    if (len > 0 && pushed) {
       vel.x += acceleration.x / len * 0.014
       vel.y += acceleration.y / len * 0.014
       vel.z += acceleration.z / len * 0.014
@@ -714,16 +808,25 @@ function Physics (mcData, world) {
     const vel = entity.vel
     const pos = entity.pos
 
-    const waterBB = getPlayerBB(pos).contract(0.001, 0.401, 0.001)
-    const lavaBB = getPlayerBB(pos).contract(0.1, 0.4, 0.1)
-
-    entity.isInWater = isInWaterApplyCurrent(world, waterBB, vel)
-    entity.isInLava = isMaterialInBB(world, lavaBB, lavaIds)
+    if (fluidHeightFromFeet) {
+      const fluidBB = getPlayerBB(pos).contract(0.001, 0.001, 0.001)
+      entity.isInWater = isInWaterApplyCurrent(world, fluidBB, vel, !entity.flying)
+      const lava = scanFluid(world, fluidBB, isLavaBlock)
+      entity.isInLava = lava.blocks.length > 0
+      entity.lavaHeight = lava.height
+    } else {
+      const waterBB = getPlayerBB(pos).contract(0.001, 0.401, 0.001)
+      const lavaBB = getPlayerBB(pos).contract(0.1, 0.4, 0.1)
+      entity.isInWater = isInWaterApplyCurrent(world, waterBB, vel)
+      entity.isInLava = isMaterialInBB(world, lavaBB, lavaIds)
+    }
 
     // Reset velocity component if it falls under the threshold
     if (Math.abs(vel.x) < physics.negligeableVelocity) vel.x = 0
     if (Math.abs(vel.y) < physics.negligeableVelocity) vel.y = 0
     if (Math.abs(vel.z) < physics.negligeableVelocity) vel.z = 0
+
+    if (sprintSurvivesMinorCollision) updateSprinting(entity)
 
     // Handle inputs
     if (entity.control.jump || entity.jumpQueued) {
@@ -736,7 +839,7 @@ function Physics (mcData, world) {
         if (entity.jumpBoost > 0) {
           vel.y += 0.1 * entity.jumpBoost
         }
-        if (entity.control.sprint) {
+        if (isSprinting(entity)) {
           const yaw = Math.PI - entity.yaw
           vel.x -= Math.sin(yaw) * 0.2
           vel.z += Math.cos(yaw) * 0.2
@@ -754,6 +857,11 @@ function Physics (mcData, world) {
     if (entity.control.sneak) {
       strafe *= physics.sneakSpeed
       forward *= physics.sneakSpeed
+    }
+
+    if (sprintSurvivesMinorCollision) {
+      entity.inputStrafe = strafe
+      entity.inputForward = forward
     }
 
     entity.elytraFlying = entity.elytraFlying && entity.elytraEquipped && !entity.onGround && !entity.levitation
@@ -819,9 +927,12 @@ class PlayerState {
     this.onGround = bot.entity.onGround
     this.isInWater = bot.entity.isInWater
     this.isInLava = bot.entity.isInLava
+    if (supportsFeature(mcData, 'fluidHeightFromFeet')) this.lavaHeight = bot.entity.lavaHeight
     this.isInWeb = bot.entity.isInWeb
     this.isCollidedHorizontally = bot.entity.isCollidedHorizontally
+    if (supportsFeature(mcData, 'sprintSurvivesMinorCollision')) this.minorHorizontalCollision = bot.entity.minorHorizontalCollision
     this.isCollidedVertically = bot.entity.isCollidedVertically
+    if (supportsFeature(mcData, 'sprintSurvivesMinorCollision')) this.isSprinting = bot.entity.isSprinting
     this.elytraFlying = bot.entity.elytraFlying
     this.jumpTicks = bot.jumpTicks
     this.jumpQueued = bot.jumpQueued
@@ -865,9 +976,12 @@ class PlayerState {
     bot.entity.onGround = this.onGround
     bot.entity.isInWater = this.isInWater
     bot.entity.isInLava = this.isInLava
+    if (this.lavaHeight !== undefined) bot.entity.lavaHeight = this.lavaHeight
     bot.entity.isInWeb = this.isInWeb
     bot.entity.isCollidedHorizontally = this.isCollidedHorizontally
+    if (this.minorHorizontalCollision !== undefined) bot.entity.minorHorizontalCollision = this.minorHorizontalCollision
     bot.entity.isCollidedVertically = this.isCollidedVertically
+    if (this.isSprinting !== undefined) bot.entity.isSprinting = this.isSprinting
     bot.entity.elytraFlying = this.elytraFlying
     bot.jumpTicks = this.jumpTicks
     bot.jumpQueued = this.jumpQueued
