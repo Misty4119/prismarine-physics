@@ -23,7 +23,7 @@ minecraft-data supplies version registries and block/entity properties. prismari
 
 ## Version behavior
 
-Use registry feature support and lib/features.json for differences across Minecraft releases. The current feature map includes the 26.2, 26.3, and 26.4.1 paths used by the sibling project updates. Minecraft 26.4.1 adds Brittle Ice ground friction and has feature-gated fluid-height, shallow-lava, and minor-sprint-collision behavior. A new release should add or adjust a feature only when the vanilla behavior is understood and a regression test documents it.
+Use registry feature support and lib/features.json for differences across Minecraft releases. The current feature map includes the 26.2, 26.3, and 26.4.1 paths used by the sibling project updates. Minecraft 26.4.1 adds Brittle Ice ground friction and has feature-gated fluid-height, shallow-lava, and minor-sprint-collision behavior. PlayerState also consumes the server-owned `entity.flying` flag and `entity.flyingSpeed` value when a bot exposes them; absent fields retain non-flying defaults. A new release should add or adjust a feature only when the vanilla behavior is understood and a regression test documents it.
 
 ## Numerical and lifecycle pitfalls
 

@@ -521,7 +521,7 @@ function Physics (mcData, world) {
 
     const gravityMultiplier = (vel.y <= 0 && entity.slowFalling > 0) ? physics.slowFalling : 1
 
-    if (entity.isInWater || entity.isInLava) {
+    if (!entity.flying && (entity.isInWater || entity.isInLava)) {
       // Water / Lava movement
       const lastY = pos.y
       let acceleration = physics.liquidAcceleration
@@ -621,6 +621,7 @@ function Physics (mcData, world) {
       let acceleration = 0.0
       let inertia = 0.0
       const blockUnder = world.getBlock(pos.offset(0, -1, 0))
+      const flightEntryVelY = vel.y
       if (entity.onGround && blockUnder) {
         let playerSpeedAttribute
         if (entity.attributes && entity.attributes[physics.movementSpeedAttribute]) {
@@ -647,6 +648,9 @@ function Physics (mcData, world) {
         inertia = (blockSlipperiness[blockUnder.type] || physics.defaultSlipperiness) * 0.91
         acceleration = attributeSpeed * (0.1627714 / (inertia * inertia * inertia))
         if (acceleration < 0) acceleration = 0 // acceleration should not be negative
+      } else if (entity.flying) {
+        acceleration = isSprinting(entity) ? entity.flyingSpeed * 2 : entity.flyingSpeed
+        inertia = physics.airborneInertia
       } else {
         acceleration = physics.airborneAcceleration
         inertia = physics.airborneInertia
@@ -659,7 +663,7 @@ function Physics (mcData, world) {
 
       applyHeading(entity, strafe, forward, acceleration)
 
-      if (isOnLadder(world, pos)) {
+      if (!entity.flying && isOnLadder(world, pos)) {
         vel.x = math.clamp(-physics.ladderMaxSpeed, vel.x, physics.ladderMaxSpeed)
         vel.z = math.clamp(-physics.ladderMaxSpeed, vel.z, physics.ladderMaxSpeed)
         vel.y = Math.max(vel.y, entity.control.sneak ? 0 : -physics.ladderMaxSpeed)
@@ -667,18 +671,22 @@ function Physics (mcData, world) {
 
       moveEntity(entity, world, vel.x, vel.y, vel.z)
 
-      if (isOnLadder(world, pos) && (entity.isCollidedHorizontally ||
+      if (!entity.flying && isOnLadder(world, pos) && (entity.isCollidedHorizontally ||
         (supportFeature('climbUsingJump') && entity.control.jump))) {
         vel.y = physics.ladderClimbSpeed // climb ladder
       }
 
       // Apply friction and gravity
-      if (entity.levitation > 0) {
-        vel.y += (0.05 * entity.levitation - vel.y) * 0.2
+      if (entity.flying) {
+        vel.y = flightEntryVelY * 0.6
       } else {
-        vel.y -= physics.gravity * gravityMultiplier
+        if (entity.levitation > 0) {
+          vel.y += (0.05 * entity.levitation - vel.y) * 0.2
+        } else {
+          vel.y -= physics.gravity * gravityMultiplier
+        }
+        vel.y *= physics.airdrag
       }
-      vel.y *= physics.airdrag
       vel.x *= inertia
       vel.z *= inertia
     }
@@ -817,8 +825,13 @@ function Physics (mcData, world) {
     } else {
       const waterBB = getPlayerBB(pos).contract(0.001, 0.401, 0.001)
       const lavaBB = getPlayerBB(pos).contract(0.1, 0.4, 0.1)
-      entity.isInWater = isInWaterApplyCurrent(world, waterBB, vel)
+      entity.isInWater = isInWaterApplyCurrent(world, waterBB, vel, !entity.flying)
       entity.isInLava = isMaterialInBB(world, lavaBB, lavaIds)
+    }
+
+    if (entity.flying) {
+      const vertical = (entity.control.jump ? 1 : 0) - (entity.control.sneak ? 1 : 0)
+      vel.y += vertical * Math.fround(entity.flyingSpeed * 3)
     }
 
     // Reset velocity component if it falls under the threshold
@@ -829,7 +842,7 @@ function Physics (mcData, world) {
     if (sprintSurvivesMinorCollision) updateSprinting(entity)
 
     // Handle inputs
-    if (entity.control.jump || entity.jumpQueued) {
+    if (!entity.flying && (entity.control.jump || entity.jumpQueued)) {
       if (entity.jumpTicks > 0) entity.jumpTicks--
       if (entity.isInWater || entity.isInLava) {
         vel.y += 0.04
@@ -939,6 +952,10 @@ class PlayerState {
     this.fireworkRocketDuration = bot.fireworkRocketDuration
 
     // Input only (not modified)
+    // These values are server-owned and may be absent on bot entity implementations
+    // that do not expose the clientbound abilities packet yet.
+    this.flying = bot.entity.flying ?? false
+    this.flyingSpeed = bot.entity.flyingSpeed ?? 0.05
     this.attributes = bot.entity.attributes
     this.yaw = bot.entity.yaw
     this.pitch = bot.entity.pitch

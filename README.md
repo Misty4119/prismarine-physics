@@ -77,7 +77,7 @@ See `examples/` for more.
 - playerState : instance of the PlayerState class
 - world : interface with a function `getBlock(position)` returning the prismarine-block at the given position
 
-Simulates one tick and mutates the supplied PlayerState. Position and velocity use blocks per tick; yaw and pitch use radians. Minecraft 26.3 and 26.4.1 use versioned feature gates for Poplar trapdoors, support-block movement, fluids, sprint collisions, and Brittle Ice friction. The world must return blocks with the collision shapes, properties, and positions consumed by the simulator.
+Simulates one tick and mutates the supplied PlayerState. Position and velocity use blocks per tick; yaw and pitch use radians. Minecraft 26.3 and 26.4.1 use versioned feature gates for Poplar trapdoors, support-block movement, fluids, sprint collisions, and Brittle Ice friction. The physics also consumes server-granted flight state when the bot exposes it. The world must return blocks with the collision shapes, properties, and positions consumed by the simulator.
 
 ### PlayerState
 
@@ -101,6 +101,8 @@ Read / Write properties:
 - fireworkRocketDuration : (number) how many ticks of firework boost are remaining ?
 
 Read only properties:
+- flying : (boolean) server-granted creative flight state, defaulting to false when absent
+- flyingSpeed : (number) server-granted flight speed, defaulting to 0.05 when absent
 - yaw : (float) the yaw angle, in radians, of the player entity
 - pitch: (float) the pitch angle, in radians, of the player entity
 - control : (object) control states vector with properties:
